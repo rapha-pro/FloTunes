@@ -78,7 +78,7 @@ export const oauthFlow = {
 /**
  * Get user-friendly error message for OAuth errors
  */
-function getUserFriendlyErrorMessage(error: any): string {
+function getUserErrorMessage(error: any): string {
   if (!error) return "Unknown error occurred";
 
   // Handle Axios errors
@@ -173,7 +173,7 @@ export const callbackHandlers = {
     } catch (error) {
       return {
         status: "error",
-        message: getUserFriendlyErrorMessage(error),
+        message: getUserErrorMessage(error),
       };
     }
   },
@@ -216,7 +216,7 @@ export const callbackHandlers = {
     } catch (error) {
       return {
         status: "error",
-        message: getUserFriendlyErrorMessage(error),
+        message: getUserErrorMessage(error),
       };
     }
   },
