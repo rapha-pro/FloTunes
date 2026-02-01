@@ -167,7 +167,7 @@ async def youtube_oauth_callback(request: OAuthCallbackRequest):
             "code": request.code,
             "redirect_uri": request.redirect_uri,
             "client_id": client_info["client_id"],
-            "client_secret": client_info["client_secret"],
+            "client_secret": os.getenv("GOOGLE_CLIENT_SECRET2"),
         }
         
         logger.info(f"[YouTubeOAuth] - Exchanging code for token with Google")

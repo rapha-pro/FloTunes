@@ -168,7 +168,7 @@ export const authAPI = {
   generateSpotifyAuthUrl: (state: string): string => {
     const clientId = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID;
     const redirectUri =
-      process.env.NEXT_PUBLIC_SPOTIFY_REDIRECT_URI ||
+      process.env.NEXT_PUBLIC_SPOTIFY_WEB_REDIRECT_URI||
       `${website_url}/auth/spotify/callback`;
     const scopes = [
       "playlist-modify-public",
@@ -201,7 +201,7 @@ export const authAPI = {
     // Use environment variable, or fallback to current origin (client-side only)
     // For server-side rendering, use the production URL as fallback
     const redirectUri =
-      process.env.NEXT_PUBLIC_YOUTUBE_REDIRECT_URI ||
+      process.env.NEXT_PUBLIC_GOOGLE_WEB_REDIRECT_URI ||
       (typeof window !== 'undefined' 
         ? `${window.location.origin}/auth/youtube/callback` 
         : `${website_url}/auth/youtube/callback`);
