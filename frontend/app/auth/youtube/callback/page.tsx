@@ -19,13 +19,12 @@ function YouTubeCallbackContent() {
   const logger = useLogger("Hero");
 
   useEffect(() => {
-    logger.log("[YouTubeCallback] - Component mounted");
     handleCallback();
   }, []);
 
   const handleCallback = async () => {
     try {
-      setMessage("Exchanging authorization code for access token...");
+      setMessage("authenticating Youtube...");
 
       // Use the centralized callback handler
       const result = await callbackHandlers.handleYouTubeCallback(searchParams);
@@ -41,14 +40,12 @@ function YouTubeCallbackContent() {
         }, 2000);
       }
     } catch (error) {
-      logger.error("[YouTubeCallback] - Unexpected error:", error);
       setStatus("error");
       setMessage("An unexpected error occurred");
     }
   };
 
   const handleGoBack = () => {
-    logger.log("[YouTubeCallback] - User clicked go back");
     window.location.href = "/";
   };
 

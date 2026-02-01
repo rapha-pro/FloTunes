@@ -19,13 +19,12 @@ function SpotifyCallbackContent() {
   const logger = useLogger("Hero");
 
   useEffect(() => {
-    logger.log("[SpotifyCallback] - Component mounted");
     handleCallback();
   }, []);
 
   const handleCallback = async () => {
     try {
-      setMessage("Exchanging authorization code for access token...");
+      setMessage("authenticating Spotify...");
 
       // Use the centralized callback handler
       const result = await callbackHandlers.handleSpotifyCallback(searchParams);
@@ -36,19 +35,16 @@ function SpotifyCallbackContent() {
       // Redirect back to home page after 2 seconds on success
       if (result.status === "success") {
         setTimeout(() => {
-          logger.log("[SpotifyCallback] - Redirecting to home page");
           window.location.href = "/";
         }, 2000);
       }
     } catch (error) {
-      logger.error("[SpotifyCallback] - Unexpected error:", error);
       setStatus("error");
       setMessage("An unexpected error occurred");
     }
   };
 
   const handleGoBack = () => {
-    logger.log("[SpotifyCallback] - User clicked go back");
     window.location.href = "/";
   };
 
