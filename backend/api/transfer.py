@@ -2,12 +2,13 @@
 from fastapi import APIRouter, HTTPException, Header
 from typing import Optional
 from backend.services.youtube_api import get_authenticated_service_with_token
-from backend.services.spotify_api import get_spotify_client_with_token
+from backend.services.spotify_api import get_spotify_client_with_token, SpotifyAuthError
 from backend.services.transfer_api import transfer_playlist_api
 from backend.models.transfer import TransferRequest, TransferResponse
 
 router = APIRouter(tags=["Transfer"])
 
+@router.post("", response_model=TransferResponse, include_in_schema=False)
 @router.post("/", response_model=TransferResponse)
 def transfer_playlist(
     request: TransferRequest,
@@ -56,12 +57,9 @@ def transfer_playlist(
                 detail="Invalid or expired YouTube token. Please reconnect your YouTube account."
             )
         
+        # Raises SpotifyAuthError with the real reason (expired token, missing
+        # Premium on the app owner, user not allow-listed, ...) if rejected
         sp = get_spotify_client_with_token(spotify_token)
-        if not sp:
-            raise HTTPException(
-                status_code=401, 
-                detail="Invalid or expired Spotify token. Please reconnect your Spotify account."
-            )
 
         # Perform the transfer with user's authenticated services
         result = transfer_playlist_api(
@@ -72,9 +70,17 @@ def transfer_playlist(
             is_public=request.is_public,
             description=request.description or "",
         )
-        
+
+        # Surface internal failures as errors instead of a 200 with empty results
+        if not result.success:
+            raise HTTPException(status_code=502, detail=result.message)
+
         return result
         
+    except SpotifyAuthError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:

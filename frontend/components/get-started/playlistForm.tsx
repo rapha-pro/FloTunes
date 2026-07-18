@@ -21,9 +21,16 @@ import {
 import { gsap } from "gsap";
 
 import { PlaylistDataProps, PlaylistFormProps } from "@/types";
+import { useAuthStatus } from "@/utils/useAuthStatus";
+import { YouTubePlaylist } from "@/utils/api";
+import PlaylistPicker from "@/components/get-started/playlistPicker";
 
 export default function PlaylistForm({ onSubmit }: PlaylistFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
+  const auth = useAuthStatus();
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(
+    null,
+  );
 
   // Create fresh initial state function to avoid reference issues
   const createInitialFormData = (): PlaylistDataProps => ({
@@ -206,10 +213,26 @@ export default function PlaylistForm({ onSubmit }: PlaylistFormProps) {
   ) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
 
+    // Editing the URL manually deselects any picked playlist
+    if (field === "url") {
+      setSelectedPlaylistId(null);
+    }
+
     // Clear error when user starts typing
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
+  };
+
+  const handlePlaylistSelect = (playlist: YouTubePlaylist) => {
+    setSelectedPlaylistId(playlist.id);
+    setFormData((prev) => ({
+      ...prev,
+      url: playlist.url,
+      // Prefill the name with the playlist title, but keep a name the user typed
+      name: prev.name.trim() ? prev.name : playlist.title,
+    }));
+    setErrors((prev) => ({ ...prev, url: undefined }));
   };
 
   const getConnectionStatusColor = () => {
@@ -278,6 +301,25 @@ export default function PlaylistForm({ onSubmit }: PlaylistFormProps) {
       <Card className="form-card bg-gray-800/50 backdrop-blur-sm border border-gray-700">
         <CardBody className="p-8">
           <form ref={formRef} className="space-y-6" onSubmit={handleSubmit}>
+            {/* Pick from the user's own YouTube playlists */}
+            {auth.youtube && (
+              <div className="form-field">
+                <PlaylistPicker
+                  selectedId={selectedPlaylistId}
+                  onSelect={handlePlaylistSelect}
+                />
+
+                {/* Divider */}
+                <div className="flex items-center gap-3 mt-6">
+                  <div className="flex-1 h-px bg-gray-700" />
+                  <span className="text-gray-500 text-xs uppercase tracking-wide">
+                    or paste a playlist URL
+                  </span>
+                  <div className="flex-1 h-px bg-gray-700" />
+                </div>
+              </div>
+            )}
+
             {/* Playlist URL */}
             <div className="form-field">
               <Input

@@ -1,33 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@heroui/react";
-import { TvMinimalPlay, Check, LogOut, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useRouter } from "next/navigation";
 
-import { SpotifyIcon } from "@/components/icons";
 import Phone from "@/components/phone";
-import { authAPI, tokenManager, oauthFlow } from "@/utils/api";
-import { AuthStatus } from "@/types";
+import ConnectionCard from "@/components/auth/connectionCard";
+import { authAPI } from "@/utils/api";
+import { useAuthStatus } from "@/utils/useAuthStatus";
 import { killAnimations } from "@/utils/cleaning_animations";
 import { inactivityTracker } from "@/utils/inactivity-tracker";
 import { numPlaylistTransfered } from "@/utils/site";
-import { badScript } from "@/utils/fonts";
 
 export default function Hero() {
   const heroRef = useRef<HTMLDivElement>(null);
   const celebrationRef = useRef<HTMLDivElement>(null);
   const musicNotesRef = useRef<HTMLDivElement>(null);
-  const [authStatus, setAuthStatus] = useState<AuthStatus>({
-    spotify: false,
-    youtube: false,
-  });
-  const [isLoading, setIsLoading] = useState({
-    spotify: false,
-    youtube: false,
-  });
+  const auth = useAuthStatus();
   const [backendStatus, setBackendStatus] = useState<{
     spotify_configured: boolean;
     youtube_configured: boolean;
@@ -43,82 +34,91 @@ export default function Hero() {
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
 
-    // Check authentication status
-    checkAuthStatus();
+    // Check backend OAuth configuration
+    authAPI
+      .checkStatus()
+      .then(setBackendStatus)
+      .catch(() => {
+        // Backend OAuth status check failed
+      });
 
     // Check if animation has already played in this session
     const hasPlayedAnimation = sessionStorage.getItem("heroAnimated");
 
     // Small delay to ensure DOM is ready
     const timeoutId = setTimeout(() => {
-      // Enhanced title animation with rotation and scale
-      gsap.fromTo(
-        ".hero-title",
-        { y: 50, opacity: 0, rotationX: -15 },
-        {
-          y: 0,
-          opacity: 1,
-          rotationX: 0,
-          duration: 1,
-          delay: 0.2,
-          ease: "power3.out",
-        },
-      );
+      // Only play the entrance animations once per session — replaying them on
+      // every navigation back to the home page makes it feel like a full reload
+      if (!hasPlayedAnimation) {
+        // Enhanced title animation with rotation and scale
+        gsap.fromTo(
+          ".hero-title",
+          { y: 50, opacity: 0, rotationX: -15 },
+          {
+            y: 0,
+            opacity: 1,
+            rotationX: 0,
+            duration: 1,
+            delay: 0.2,
+            ease: "power3.out",
+          },
+        );
 
-      gsap.fromTo(
-        ".hero-description",
-        { y: 50, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.8,
-          delay: 0.4,
-          ease: "power3.out",
-        },
-      );
+        gsap.fromTo(
+          ".hero-description",
+          { y: 50, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.8,
+            delay: 0.4,
+            ease: "power3.out",
+          },
+        );
 
-      // Stagger animation for buttons
-      gsap.fromTo(
-        ".hero-buttons > div",
-        { x: -30, opacity: 0, scale: 0.9 },
-        {
-          x: 0,
-          opacity: 1,
-          scale: 1,
-          duration: 0.6,
-          delay: 0.6,
-          stagger: 0.1,
-          ease: "back.out(1.4)",
-        },
-      );
+        // Stagger animation for buttons
+        gsap.fromTo(
+          ".hero-buttons > div",
+          { x: -30, opacity: 0, scale: 0.9 },
+          {
+            x: 0,
+            opacity: 1,
+            scale: 1,
+            duration: 0.6,
+            delay: 0.6,
+            stagger: 0.1,
+            ease: "back.out(1.4)",
+          },
+        );
 
-      // Enhanced phone animation with rotation
-      gsap.fromTo(
-        ".hero-image",
-        { scale: 0.7, opacity: 0, rotationY: -20 },
-        {
-          scale: 1,
-          opacity: 1,
-          rotationY: 0,
-          duration: 1.2,
-          delay: 0.5,
-          ease: "elastic.out(1, 0.6)",
-        },
-      );
+        // Enhanced phone animation with rotation
+        gsap.fromTo(
+          ".hero-image",
+          { scale: 0.7, opacity: 0, rotationY: -20 },
+          {
+            scale: 1,
+            opacity: 1,
+            rotationY: 0,
+            duration: 1.2,
+            delay: 0.5,
+            ease: "elastic.out(1, 0.6)",
+          },
+        );
 
-      // Animate gradient orbs with pulsing effect
-      gsap.fromTo(
-        ".gradient-orb",
-        { scale: 0, opacity: 0 },
-        {
-          scale: 1,
-          opacity: 1,
-          duration: 1.5,
-          delay: 0.3,
-          stagger: 0.2,
-          ease: "power2.out",
-        },
-      );
+        // Animate gradient orbs with pulsing effect
+        gsap.fromTo(
+          ".gradient-orb",
+          { scale: 0, opacity: 0 },
+          {
+            scale: 1,
+            opacity: 1,
+            duration: 1.5,
+            delay: 0.3,
+            stagger: 0.2,
+            ease: "power2.out",
+          },
+        );
+      }
 
       // Create floating music notes
       if (musicNotesRef.current) {
@@ -188,7 +188,17 @@ export default function Hero() {
     };
   }, []);
 
-  const canProceed = authStatus.spotify && authStatus.youtube;
+  const canProceed = auth.spotify && auth.youtube;
+
+  // Track inactivity while any account is connected
+  useEffect(() => {
+    if (auth.spotify || auth.youtube) {
+      inactivityTracker.start();
+    } else {
+      inactivityTracker.stop();
+    }
+  }, [auth.spotify, auth.youtube]);
+
   var hasPlayedCelebration =
     typeof window !== "undefined"
       ? sessionStorage.getItem("heroAuthenticationCelebrationPlayed")
@@ -269,74 +279,11 @@ export default function Hero() {
     );
   };
 
-  const checkAuthStatus = async () => {
-    // Check local storage for tokens
-    const localAuthStatus = tokenManager.getAuthStatus();
-
-    setAuthStatus(localAuthStatus);
-
-    // Start inactivity tracking if user is authenticated
-    // Note: start() has internal guard to prevent multiple timers
-    if (localAuthStatus.spotify || localAuthStatus.youtube) {
-      inactivityTracker.start();
-    }
-
-    // Check backend OAuth configuration
-    try {
-      const status = await authAPI.checkStatus();
-
-      setBackendStatus(status);
-    } catch (error) {
-      // Backend OAuth status check failed
-    }
-  };
-
-  const handleSpotifyLogin = async () => {
-    setIsLoading((prev) => ({ ...prev, spotify: true }));
-
-    try {
-      oauthFlow.startSpotifyAuth();
-    } catch (error) {
-      setIsLoading((prev) => ({ ...prev, spotify: false }));
-      alert("Failed to start Spotify login. Please check your configuration.");
-    }
-  };
-
-  const handleYouTubeLogin = async () => {
-    setIsLoading((prev) => ({ ...prev, youtube: true }));
-
-    try {
-      oauthFlow.startYouTubeAuth();
-    } catch (error) {
-      setIsLoading((prev) => ({ ...prev, youtube: false }));
-      alert("Failed to start YouTube login. Please check your configuration.");
-    }
-  };
-
-  const handleLogout = (
-    service: "spotify" | "youtube",
-    event?: React.MouseEvent,
-  ) => {
-    if (event) {
-      event.stopPropagation(); // Prevent button click propagation
-    }
-
-    if (service === "spotify") {
-      tokenManager.clearSpotifyTokens();
-    } else {
-      tokenManager.clearYouTubeTokens();
-    }
-
-    // Check if both services are now logged out
-    const authStatus = tokenManager.getAuthStatus();
-
-    if (!authStatus.spotify && !authStatus.youtube) {
-      inactivityTracker.stop();
-      // Clear celebration flag so user can see the animation again if they reconnect
+  const handleDisconnected = () => {
+    // If both services are now logged out, allow the celebration to replay on reconnect
+    if (!auth.spotify && !auth.youtube) {
       sessionStorage.removeItem("heroAuthenticationCelebrationPlayed");
     }
-
-    checkAuthStatus();
   };
 
   // Add useEffect for heartbeat animation
@@ -379,9 +326,7 @@ export default function Hero() {
               Spotify
             </span>
           </h1>
-          <p
-            className={`hero-description text-gray-400 text-lg md:text-xl mb-8 tracking-widest ${badScript.className}`}
-          >
+          <p className="hero-description text-gray-400 text-lg md:text-xl mb-8">
             Seamlessly migrate your music collections between platforms with
             just a few clicks. No more manual searching and rebuilding
             playlists.
@@ -403,105 +348,19 @@ export default function Hero() {
             )}
           </div>
 
-          <div
-            className="hero-buttons flex flex-col sm:flex-row gap-4"
-            id="get-started"
-          >
-            {/* Spotify Button */}
-            <div className="flex rounded-lg overflow-hidden">
-              {authStatus.spotify ? (
-                // Connected State - Side by Side Buttons
-                <>
-                  <Button
-                    disabled
-                    className="flex-1 rounded-none border-r-0 pointer-events-non"
-                    color="success"
-                    size="lg"
-                    variant="solid"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Check size={20} />
-                      <span>Spotify Connected</span>
-                    </div>
-                  </Button>
-                  <Button
-                    className="w-8 px-1 rounded-none bg-gray-500/20 backdrop-blur-sm hover:bg-yellow-500/10 transition-colors"
-                    size="lg"
-                    title="Logout from Spotify"
-                    variant="ghost"
-                    onPress={() => handleLogout("spotify")}
-                  >
-                    <LogOut className="text-yellow-400" size={20} />
-                  </Button>
-                </>
-              ) : (
-                // Not Connected State
-                <Button
-                  className="group flex items-center gap-2 w-full rounded-lg"
-                  color="success"
-                  isLoading={isLoading.spotify}
-                  size="lg"
-                  variant="shadow"
-                  onPress={handleSpotifyLogin}
-                >
-                  {!isLoading.spotify && (
-                    <SpotifyIcon
-                      className="group-hover:scale-110 transition-transform"
-                      size={20}
-                    />
-                  )}
-                  <span>Login with Spotify</span>
-                </Button>
-              )}
-            </div>
-
-            {/* YouTube Button */}
-            <div className="flex rounded-lg overflow-hidden">
-              {authStatus.youtube ? (
-                // Connected State - Side by Side Buttons
-                <>
-                  <Button
-                    disabled
-                    className="flex-1 rounded-none border-r-0 pointer-events-non"
-                    color="danger"
-                    size="lg"
-                    variant="solid"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Check size={20} />
-                      <span>YouTube Connected</span>
-                    </div>
-                  </Button>
-                  <Button
-                    className="w-8 px-1 rounded-none bg-gray-500/20 backdrop-blur-sm hover:bg-yellow-500/10 transition-colors"
-                    size="lg"
-                    title="Logout from YouTube"
-                    variant="ghost"
-                    onPress={() => handleLogout("youtube")}
-                  >
-                    <LogOut className="text-yellow-400" size={20} />
-                  </Button>
-                </>
-              ) : (
-                // Not Connected State
-                <Button
-                  className="group flex items-center gap-2 w-full rounded-lg"
-                  color="danger"
-                  isLoading={isLoading.youtube}
-                  size="lg"
-                  variant="shadow"
-                  onPress={handleYouTubeLogin}
-                >
-                  {!isLoading.youtube && (
-                    <TvMinimalPlay
-                      className="group-hover:scale-110 transition-transform"
-                      size={20}
-                    />
-                  )}
-                  <span>Login with YouTube</span>
-                </Button>
-              )}
-            </div>
+          <div className="hero-buttons flex flex-col gap-3" id="get-started">
+            <ConnectionCard
+              isConnected={auth.youtube}
+              platform="youtube"
+              user={auth.youtubeUser}
+              onDisconnected={handleDisconnected}
+            />
+            <ConnectionCard
+              isConnected={auth.spotify}
+              platform="spotify"
+              user={auth.spotifyUser}
+              onDisconnected={handleDisconnected}
+            />
           </div>
 
           {/* Help Text */}

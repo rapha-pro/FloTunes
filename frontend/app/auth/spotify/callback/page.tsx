@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardBody, Spinner } from "@heroui/react";
 import { CheckCircle, XCircle, ArrowLeft } from "lucide-react";
 
@@ -9,6 +9,7 @@ import { callbackHandlers } from "@/utils/api";
 import { useLogger } from "@/utils/useLogger";
 
 function SpotifyCallbackContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [status, setStatus] = useState<"loading" | "success" | "error">(
     "loading",
@@ -35,7 +36,7 @@ function SpotifyCallbackContent() {
       // Redirect back to home page after 2 seconds on success
       if (result.status === "success") {
         setTimeout(() => {
-          window.location.href = "/";
+          router.push("/");
         }, 2000);
       }
     } catch (error) {
@@ -45,7 +46,7 @@ function SpotifyCallbackContent() {
   };
 
   const handleGoBack = () => {
-    window.location.href = "/";
+    router.push("/");
   };
 
   return (

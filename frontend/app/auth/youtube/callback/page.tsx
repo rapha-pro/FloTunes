@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardBody, Spinner } from "@heroui/react";
 import { CheckCircle, XCircle, ArrowLeft } from "lucide-react";
 
@@ -9,6 +9,7 @@ import { callbackHandlers } from "@/utils/api";
 import { useLogger } from "@/utils/useLogger";
 
 function YouTubeCallbackContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [status, setStatus] = useState<"loading" | "success" | "error">(
     "loading",
@@ -36,7 +37,7 @@ function YouTubeCallbackContent() {
       if (result.status === "success") {
         setTimeout(() => {
           logger.log("[YouTubeCallback] - Redirecting to home page");
-          window.location.href = "/";
+          router.push("/");
         }, 2000);
       }
     } catch (error) {
@@ -46,7 +47,7 @@ function YouTubeCallbackContent() {
   };
 
   const handleGoBack = () => {
-    window.location.href = "/";
+    router.push("/");
   };
 
   return (

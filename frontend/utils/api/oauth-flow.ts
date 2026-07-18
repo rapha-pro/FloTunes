@@ -41,28 +41,38 @@ export const oauthFlow = {
 
   /**
    * Handle OAuth callback (for callback pages)
+   *
+   * Authorization codes are single-use, but React can run the callback effect
+   * twice (StrictMode / re-renders). We deduplicate per code so the second
+   * invocation reuses the first exchange instead of failing with a consumed code.
    */
-  handleCallback: async (
+  handleCallback: (
     platform: "spotify" | "youtube",
     code: string,
     state: string,
   ): Promise<void> => {
-    // Verify state parameter for security
-    const storedState = localStorage.getItem("oauth_state");
+    const key = `${platform}:${code}`;
+    const existing = inFlightCallbacks.get(key);
 
-    if (state !== storedState) {
-      throw new Error("Authentication validation failed. Please try again.");
+    if (existing) {
+      return existing;
     }
 
-    const redirectUri = `${window.location.origin}/auth/${platform}/callback`;
+    const exchange = (async () => {
+      // Verify state parameter for security
+      const storedState = localStorage.getItem("oauth_state");
 
-    // Add debug logging
-    if (process.env.NODE_ENV === 'development') {
-      console.log('[OAuth Flow] Redirect URI:', redirectUri);
-      console.log('[OAuth Flow] Authorization code received');
-    }
+      if (state !== storedState) {
+        throw new Error("Authentication validation failed. Please try again.");
+      }
 
-    try {
+      const redirectUri = `${window.location.origin}/auth/${platform}/callback`;
+
+      if (process.env.NODE_ENV === "development") {
+        console.log("[OAuth Flow] Redirect URI:", redirectUri);
+        console.log("[OAuth Flow] Authorization code received");
+      }
+
       let tokenData;
 
       if (platform === "spotify") {
@@ -75,11 +85,17 @@ export const oauthFlow = {
 
       // Clean up OAuth state
       localStorage.removeItem("oauth_state");
-    } catch (error) {
-      throw error;
-    }
+    })();
+
+    inFlightCallbacks.set(key, exchange);
+
+    return exchange;
   },
 };
+
+// Keyed by platform + authorization code; kept for the page's lifetime since a
+// code can never be exchanged twice anyway.
+const inFlightCallbacks = new Map<string, Promise<void>>();
 
 /**
  * Get user-friendly error message for OAuth errors
@@ -93,7 +109,7 @@ function getUserErrorMessage(error: any): string {
     const data = error.response.data;
 
     if (status === 400) {
-      return "happens sometimes. Please try authenticating again.";
+      return "Something went wrong during authentication. Please try again.";
     } else if (status === 401) {
       return "Authentication failed. Please check your credentials and try again.";
     } else if (status === 403) {

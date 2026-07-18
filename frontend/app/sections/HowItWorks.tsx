@@ -9,7 +9,6 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SpotifyIcon } from "@/components/icons";
 import { playlistDescription, siteConfig } from "@/utils/site";
 import { killAnimations } from "@/utils/cleaning_animations";
-import { kaushanScript } from "@/utils/fonts";
 
 export default function HowItWorks() {
   useEffect(() => {
@@ -73,7 +72,7 @@ export default function HowItWorks() {
       <div className="container mx-auto px-4 max-w-4xl">
         <div className="text-center mb-16">
           <h2
-            className={`text-3xl md:text-4xl font-bold mb-4 ${kaushanScript.className}`}
+            className="text-3xl md:text-4xl font-bold mb-4"
           >
             How It Works
           </h2>

@@ -14,7 +14,6 @@ import Logo from "./logo";
 import { areaProps } from "@/types";
 import { SpotifyIcon } from "@/components/icons";
 import { playlistDescription } from "@/utils/site";
-import { kaushanScript } from "@/utils/fonts";
 
 export default function Phone(area: areaProps) {
   const { width = 280, height = 500 } = area;
@@ -98,9 +97,7 @@ export default function Phone(area: areaProps) {
               <div className="rounded-lg bg-red-900/20 border border-red-800/50 p-3">
                 <div className="flex items-center gap-2 mb-2">
                   <TvMinimalPlay className="text-red-500" size={20} />
-                  <span
-                    className={`text-red-200 font-light text-base ${kaushanScript.className}`}
-                  >
+                  <span className="text-red-200 font-light text-base">
                     {playlistDescription}
                   </span>
                 </div>
@@ -125,9 +122,7 @@ export default function Phone(area: areaProps) {
               <div className="rounded-lg bg-green-900/20 border border-green-800/50 p-3">
                 <div className="flex items-center gap-2 mb-2">
                   <SpotifyIcon className="text-green-500" size={20} />
-                  <span
-                    className={`text-red-200 font-light text-sm ${kaushanScript.className}`}
-                  >
+                  <span className="text-red-200 font-light text-sm">
                     {playlistDescription}
                   </span>
                 </div>

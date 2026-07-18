@@ -10,8 +10,9 @@ from dotenv import load_dotenv
 from pathlib import Path
 
 from backend.models.oauth import (
-    OAuthCallbackRequest, 
-    SpotifyTokenResponse, 
+    OAuthCallbackRequest,
+    RefreshTokenRequest,
+    SpotifyTokenResponse,
     YouTubeTokenResponse,
     UserInfo,
     OAuthError
@@ -37,6 +38,18 @@ if not logger.handlers:
 router = APIRouter()
 backend_dir = Path(__file__).parent.parent.resolve()
 load_dotenv(backend_dir / ".env")
+
+
+def get_google_client_secret(client_info: Dict[str, Any]) -> str:
+    """
+    Resolve the Google OAuth client secret.
+    Prefers explicit environment variables over the (possibly stale) client config file.
+    """
+    return (
+        os.getenv("GOOGLE_CLIENT_SECRET2")
+        or os.getenv("GOOGLE_CLIENT_SECRET")
+        or client_info.get("client_secret", "")
+    )
 
 @router.post("/spotify/callback", response_model=SpotifyTokenResponse)
 async def spotify_oauth_callback(request: OAuthCallbackRequest):
@@ -167,7 +180,7 @@ async def youtube_oauth_callback(request: OAuthCallbackRequest):
             "code": request.code,
             "redirect_uri": request.redirect_uri,
             "client_id": client_info["client_id"],
-            "client_secret": os.getenv("GOOGLE_CLIENT_SECRET2"),
+            "client_secret": get_google_client_secret(client_info),
         }
         
         logger.info(f"[YouTubeOAuth] - Exchanging code for token with Google")
@@ -238,6 +251,150 @@ async def youtube_oauth_callback(request: OAuthCallbackRequest):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=error_message
         )
+
+@router.post("/spotify/refresh", response_model=SpotifyTokenResponse)
+async def spotify_refresh_token(request: RefreshTokenRequest):
+    """
+    Exchange a Spotify refresh token for a new access token.
+
+    Args:
+        request: RefreshTokenRequest containing the refresh token.
+    Returns:
+        SpotifyTokenResponse: New access token (and possibly a rotated refresh token).
+    """
+    try:
+        logger.info("[SpotifyRefresh] - Received token refresh request")
+
+        response = requests.post(
+            "https://accounts.spotify.com/api/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": request.refresh_token,
+                "client_id": os.getenv("SPOTIFY_CLIENT_ID"),
+                "client_secret": os.getenv("SPOTIFY_CLIENT_SECRET"),
+            },
+            timeout=15,
+        )
+
+        if not response.ok:
+            error_data = response.json() if response.headers.get('content-type', '').startswith('application/json') else {}
+            logger.error(f"[SpotifyRefresh] - Refresh failed: {response.status_code}, {error_data}")
+
+            error_message = "Spotify session expired. Please reconnect your Spotify account."
+            if os.getenv("ENVIRONMENT") == "development":
+                error_message = f"Spotify token refresh failed: {error_data.get('error_description', response.text)}"
+
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=error_message
+            )
+
+        token_response = response.json()
+        logger.info("[SpotifyRefresh] - Token refresh successful")
+
+        return SpotifyTokenResponse(
+            access_token=token_response["access_token"],
+            # Spotify may rotate the refresh token; fall back to the one we were given
+            refresh_token=token_response.get("refresh_token", request.refresh_token),
+            expires_in=token_response.get("expires_in", 3600),
+            token_type=token_response.get("token_type", "Bearer"),
+            scope=token_response.get("scope", ""),
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[SpotifyRefresh] - Unexpected error: {e}")
+
+        error_message = "An error occurred while refreshing authentication"
+        if os.getenv("ENVIRONMENT") == "development":
+            error_message = f"Spotify token refresh failed: {str(e)}"
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=error_message
+        )
+
+
+@router.post("/youtube/refresh", response_model=YouTubeTokenResponse)
+async def youtube_refresh_token(request: RefreshTokenRequest):
+    """
+    Exchange a Google/YouTube refresh token for a new access token.
+
+    Args:
+        request: RefreshTokenRequest containing the refresh token.
+    Returns:
+        YouTubeTokenResponse: New access token. Google does not rotate refresh tokens,
+        so the original refresh token is returned back.
+    """
+    try:
+        logger.info("[YouTubeRefresh] - Received token refresh request")
+
+        try:
+            google_secrets = get_client_config()
+        except (FileNotFoundError, ValueError) as e:
+            logger.error(f"[YouTubeRefresh] - Failed to load client config: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Google client configuration not available"
+            )
+
+        client_info = google_secrets.get("web") or google_secrets.get("installed")
+        if not client_info:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Invalid Google client configuration format"
+            )
+
+        response = requests.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": request.refresh_token,
+                "client_id": client_info["client_id"],
+                "client_secret": get_google_client_secret(client_info),
+            },
+            timeout=15,
+        )
+
+        if not response.ok:
+            error_data = response.json() if response.headers.get('content-type', '').startswith('application/json') else {}
+            logger.error(f"[YouTubeRefresh] - Refresh failed: {response.status_code}, {error_data}")
+
+            error_message = "YouTube session expired. Please reconnect your YouTube account."
+            if os.getenv("ENVIRONMENT") == "development":
+                error_message = f"Google token refresh failed: {error_data.get('error_description', response.text)}"
+
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=error_message
+            )
+
+        token_response = response.json()
+        logger.info("[YouTubeRefresh] - Token refresh successful")
+
+        return YouTubeTokenResponse(
+            access_token=token_response["access_token"],
+            refresh_token=request.refresh_token,
+            expires_in=token_response.get("expires_in", 3600),
+            token_type=token_response.get("token_type", "Bearer"),
+            scope=token_response.get("scope", ""),
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[YouTubeRefresh] - Unexpected error: {e}")
+
+        error_message = "An error occurred while refreshing authentication"
+        if os.getenv("ENVIRONMENT") == "development":
+            error_message = f"Google token refresh failed: {str(e)}"
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=error_message
+        )
+
 
 @router.get("/status")
 async def auth_status():

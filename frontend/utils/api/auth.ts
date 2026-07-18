@@ -163,6 +163,54 @@ export const authAPI = {
   },
 
   /**
+   * Exchange a Spotify refresh token for a new access token
+   */
+  refreshSpotifyToken: async (
+    refreshToken: string,
+  ): Promise<{
+    access_token: string;
+    refresh_token?: string;
+    expires_in: number;
+    token_type: string;
+    scope: string;
+  }> => {
+    const api = (await import("./index")).default;
+    const response = await api.post("/auth/spotify/refresh", {
+      refresh_token: refreshToken,
+    });
+
+    if (!response.data?.access_token) {
+      throw new Error("Invalid response: missing access token");
+    }
+
+    return response.data;
+  },
+
+  /**
+   * Exchange a Google/YouTube refresh token for a new access token
+   */
+  refreshYouTubeToken: async (
+    refreshToken: string,
+  ): Promise<{
+    access_token: string;
+    refresh_token?: string;
+    expires_in: number;
+    token_type: string;
+    scope: string;
+  }> => {
+    const api = (await import("./index")).default;
+    const response = await api.post("/auth/youtube/refresh", {
+      refresh_token: refreshToken,
+    });
+
+    if (!response.data?.access_token) {
+      throw new Error("Invalid response: missing access token");
+    }
+
+    return response.data;
+  },
+
+  /**
    * Generate Spotify OAuth URL
    */
   generateSpotifyAuthUrl: (state: string): string => {
@@ -222,6 +270,9 @@ export const authAPI = {
     authUrl.searchParams.append("scope", scopes);
     authUrl.searchParams.append("state", state);
     authUrl.searchParams.append("access_type", "offline");
+    // Force the consent screen so Google always returns a refresh token.
+    // Without this, only the very first authorization ever gets one.
+    authUrl.searchParams.append("prompt", "consent");
 
     return authUrl.toString();
   },
