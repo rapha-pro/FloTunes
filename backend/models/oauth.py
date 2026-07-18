@@ -6,13 +6,17 @@ class OAuthCallbackRequest(BaseModel):
     code: str
     redirect_uri: str
 
+class RefreshTokenRequest(BaseModel):
+    """Request model for token refresh endpoints"""
+    refresh_token: str
+
 class SpotifyTokenResponse(BaseModel):
     """Response model for Spotify token exchange"""
     access_token: str
     refresh_token: Optional[str] = None
     expires_in: int
     token_type: str = "Bearer"
-    scope: str
+    scope: str = ""
     user_info: Optional[dict] = None
 
 class YouTubeTokenResponse(BaseModel):
@@ -21,7 +25,7 @@ class YouTubeTokenResponse(BaseModel):
     refresh_token: Optional[str] = None
     expires_in: int
     token_type: str = "Bearer"
-    scope: str
+    scope: str = ""
     user_info: Optional[dict] = None
 
 class UserInfo(BaseModel):

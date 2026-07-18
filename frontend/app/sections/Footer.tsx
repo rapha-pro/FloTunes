@@ -7,7 +7,6 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 import { siteConfig } from "@/utils/site";
 import socialLinks from "@/utils/socialLinks";
-import { kaushanScript } from "@/utils/fonts";
 
 export default function Footer() {
   const router = useRouter();

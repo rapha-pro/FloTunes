@@ -55,4 +55,4 @@ backend/cache/
 .vscode/
 
 # vercel.json
-vercel.json
+vercel.json.claude/settings.local.json

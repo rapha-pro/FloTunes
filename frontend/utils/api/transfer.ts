@@ -28,33 +28,56 @@ export const transferAPI = {
       );
     }
 
-    // Get user's tokens from localStorage
-    const tokens = tokenManager.getTokens();
+    // Get user's tokens, refreshing them first if they are expired/expiring
+    const tokens = await tokenManager.getValidTokens();
 
     if (!tokens.spotify || !tokens.youtube) {
       throw new Error(
-        "Missing authentication tokens. Please reconnect your accounts on the home page.",
+        "Your session has expired. Please reconnect your accounts on the home page.",
       );
     }
 
     // Import api here to avoid circular dependency
     const api = (await import("./index")).default;
 
-    const response = await api.post(
-      "/transfer",
-      {
-        playlist_url: data.url,
-        playlist_name: data.name,
-        is_public: data.isPublic,
-        description: data.description || "",
-      },
-      {
-        headers: {
-          "X-Spotify-Token": tokens.spotify,
-          "X-YouTube-Token": tokens.youtube,
+    const postTransfer = async (spotifyToken: string, youtubeToken: string) =>
+      api.post(
+        "/transfer",
+        {
+          playlist_url: data.url,
+          playlist_name: data.name,
+          is_public: data.isPublic,
+          description: data.description || "",
         },
-      },
-    );
+        {
+          headers: {
+            "X-Spotify-Token": spotifyToken,
+            "X-YouTube-Token": youtubeToken,
+          },
+        },
+      );
+
+    let response;
+
+    try {
+      response = await postTransfer(tokens.spotify, tokens.youtube);
+    } catch (error: any) {
+      // If the backend rejected our tokens, force-refresh both and retry once
+      if (error?.response?.status !== 401) throw error;
+
+      const [spotifyRefreshed, youtubeRefreshed] = await Promise.all([
+        tokenManager.refreshSpotifyToken(),
+        tokenManager.refreshYouTubeToken(),
+      ]);
+
+      if (!spotifyRefreshed && !youtubeRefreshed) throw error;
+
+      const freshTokens = tokenManager.getTokens();
+
+      if (!freshTokens.spotify || !freshTokens.youtube) throw error;
+
+      response = await postTransfer(freshTokens.spotify, freshTokens.youtube);
+    }
 
     // Backend returns the exact format we need
     const backendData = response.data;

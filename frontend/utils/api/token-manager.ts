@@ -1,6 +1,15 @@
-// Track if we're currently refreshing tokens to prevent multiple simultaneous refresh attempts
-let isRefreshingSpotify = false;
-let isRefreshingYouTube = false;
+// Track in-flight refreshes so simultaneous callers share one request
+let spotifyRefreshPromise: Promise<boolean> | null = null;
+let youtubeRefreshPromise: Promise<boolean> | null = null;
+
+/** Event fired whenever tokens are stored or cleared, so UI can stay in sync */
+export const AUTH_CHANGED_EVENT = "flotunes:auth-changed";
+
+const notifyAuthChanged = (): void => {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+  }
+};
 
 /**
  * Token management utilities for storing and retrieving authentication tokens
@@ -17,11 +26,16 @@ export const tokenManager = {
     const spotifyToken = localStorage.getItem("spotify_access_token");
     const youtubeToken = localStorage.getItem("youtube_access_token");
 
-    // Check if tokens exist and are not expired
+    // A user counts as connected if their token is still valid OR we hold a
+    // refresh token that lets us silently get a new one.
     const spotifyValid =
-      spotifyToken && !tokenManager.isTokenExpired("spotify");
+      spotifyToken &&
+      (!tokenManager.isTokenExpired("spotify") ||
+        !!localStorage.getItem("spotify_refresh_token"));
     const youtubeValid =
-      youtubeToken && !tokenManager.isTokenExpired("youtube");
+      youtubeToken &&
+      (!tokenManager.isTokenExpired("youtube") ||
+        !!localStorage.getItem("youtube_refresh_token"));
 
     return {
       spotify: !!spotifyValid,
@@ -63,11 +77,12 @@ export const tokenManager = {
     const spotifyExpired = tokenManager.isTokenExpired("spotify");
     const youtubeExpired = tokenManager.isTokenExpired("youtube");
 
-    if (spotifyExpired) {
+    // Only clear tokens when there is no refresh token to recover with
+    if (spotifyExpired && !localStorage.getItem("spotify_refresh_token")) {
       tokenManager.clearSpotifyTokens();
     }
 
-    if (youtubeExpired) {
+    if (youtubeExpired && !localStorage.getItem("youtube_refresh_token")) {
       tokenManager.clearYouTubeTokens();
     }
 
@@ -76,6 +91,38 @@ export const tokenManager = {
         ? null
         : localStorage.getItem("spotify_access_token"),
       youtube: youtubeExpired
+        ? null
+        : localStorage.getItem("youtube_access_token"),
+    };
+  },
+
+  /**
+   * Get tokens for API requests, refreshing them first if they are expired
+   * or close to expiry. This is what API calls should use.
+   */
+  getValidTokens: async (): Promise<{
+    spotify: string | null;
+    youtube: string | null;
+  }> => {
+    if (
+      tokenManager.isTokenExpired("spotify") ||
+      tokenManager.needsRefresh("spotify")
+    ) {
+      await tokenManager.refreshSpotifyToken();
+    }
+
+    if (
+      tokenManager.isTokenExpired("youtube") ||
+      tokenManager.needsRefresh("youtube")
+    ) {
+      await tokenManager.refreshYouTubeToken();
+    }
+
+    return {
+      spotify: tokenManager.isTokenExpired("spotify")
+        ? null
+        : localStorage.getItem("spotify_access_token"),
+      youtube: tokenManager.isTokenExpired("youtube")
         ? null
         : localStorage.getItem("youtube_access_token"),
     };
@@ -106,6 +153,8 @@ export const tokenManager = {
 
       localStorage.setItem("spotify_token_expiry", expiryTime.toString());
     }
+
+    notifyAuthChanged();
   },
 
   /**
@@ -133,6 +182,8 @@ export const tokenManager = {
 
       localStorage.setItem("youtube_token_expiry", expiryTime.toString());
     }
+
+    notifyAuthChanged();
   },
 
   /**
@@ -143,6 +194,7 @@ export const tokenManager = {
     localStorage.removeItem("spotify_refresh_token");
     localStorage.removeItem("spotify_user");
     localStorage.removeItem("spotify_token_expiry");
+    notifyAuthChanged();
   },
 
   /**
@@ -153,6 +205,7 @@ export const tokenManager = {
     localStorage.removeItem("youtube_refresh_token");
     localStorage.removeItem("youtube_user");
     localStorage.removeItem("youtube_token_expiry");
+    notifyAuthChanged();
   },
 
   /**
@@ -185,56 +238,70 @@ export const tokenManager = {
   },
 
   /**
-   * Attempt to refresh Spotify token
-   * Note: Currently Spotify refresh tokens are not fully implemented in backend
-   * This is a placeholder for future implementation
+   * Refresh the Spotify access token using the stored refresh token.
+   * Returns true on success. Concurrent calls share a single request.
    */
   refreshSpotifyToken: async (): Promise<boolean> => {
-    if (isRefreshingSpotify) return false;
+    if (spotifyRefreshPromise) return spotifyRefreshPromise;
 
     const refreshToken = localStorage.getItem("spotify_refresh_token");
 
     if (!refreshToken) return false;
 
-    try {
-      isRefreshingSpotify = true;
+    spotifyRefreshPromise = (async () => {
+      try {
+        const { authAPI } = await import("./auth");
+        const data = await authAPI.refreshSpotifyToken(refreshToken);
 
-      // TODO: Implement backend endpoint for token refresh
-      // For now, this is a placeholder that returns false
-      // In production, you would call the backend refresh endpoint here
+        tokenManager.storeSpotifyTokens(data);
 
-      return false;
-    } catch (error) {
-      return false;
-    } finally {
-      isRefreshingSpotify = false;
-    }
+        return true;
+      } catch (error: any) {
+        // Refresh token was revoked/invalid: clear so the UI asks to reconnect
+        if (error?.response?.status === 401) {
+          tokenManager.clearSpotifyTokens();
+        }
+
+        return false;
+      } finally {
+        spotifyRefreshPromise = null;
+      }
+    })();
+
+    return spotifyRefreshPromise;
   },
 
   /**
-   * Attempt to refresh YouTube token
-   * Note: Currently YouTube refresh tokens are not fully implemented in backend
-   * This is a placeholder for future implementation
+   * Refresh the YouTube access token using the stored refresh token.
+   * Returns true on success. Concurrent calls share a single request.
    */
   refreshYouTubeToken: async (): Promise<boolean> => {
-    if (isRefreshingYouTube) return false;
+    if (youtubeRefreshPromise) return youtubeRefreshPromise;
 
     const refreshToken = localStorage.getItem("youtube_refresh_token");
 
     if (!refreshToken) return false;
 
-    try {
-      isRefreshingYouTube = true;
+    youtubeRefreshPromise = (async () => {
+      try {
+        const { authAPI } = await import("./auth");
+        const data = await authAPI.refreshYouTubeToken(refreshToken);
 
-      // TODO: Implement backend endpoint for token refresh
-      // For now, this is a placeholder that returns false
-      // In production, you would call the backend refresh endpoint here
+        tokenManager.storeYouTubeTokens(data);
 
-      return false;
-    } catch (error) {
-      return false;
-    } finally {
-      isRefreshingYouTube = false;
-    }
+        return true;
+      } catch (error: any) {
+        // Refresh token was revoked/invalid: clear so the UI asks to reconnect
+        if (error?.response?.status === 401) {
+          tokenManager.clearYouTubeTokens();
+        }
+
+        return false;
+      } finally {
+        youtubeRefreshPromise = null;
+      }
+    })();
+
+    return youtubeRefreshPromise;
   },
 };

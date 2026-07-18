@@ -24,6 +24,15 @@ if not logger.handlers:
 load_dotenv()
 
 
+class SpotifyAuthError(Exception):
+    """Raised when the user's Spotify token cannot be used, with the real reason."""
+
+    def __init__(self, status_code: int, detail: str):
+        self.status_code = status_code
+        self.detail = detail
+        super().__init__(detail)
+
+
 def get_spotify_client_with_token(access_token: str) -> spotipy.Spotify:
     """
     Creates a Spotipy client instance using the user's access token.
@@ -33,24 +42,47 @@ def get_spotify_client_with_token(access_token: str) -> spotipy.Spotify:
 
     Returns:
         spotipy.Spotify: Authenticated Spotify client using user's token.
+
+    Raises:
+        SpotifyAuthError: With the real status code and reason when the token is rejected.
     """
+    logger.info("[SpotifyAPI] - Creating client with user access token")
+
+    # Create Spotify client with user's access token
+    sp = spotipy.Spotify(auth=access_token)
+
+    # Test the token by getting current user info
     try:
-        logger.info(f"[SpotifyAPI] - Creating client with user access token")
-        
-        # Create Spotify client with user's access token
-        sp = spotipy.Spotify(auth=access_token)
-        
-        # Test the token by getting current user info
-        try:
-            user_info = sp.current_user()
-            logger.info(f"[SpotifyAPI] - Successfully authenticated user: {user_info['display_name']} ({user_info['id']})")
-            return sp
-        except Exception as e:
-            logger.info(f"[SpotifyAPI] - Token validation failed: {str(e)}")
-            return None
-            
+        user_info = sp.current_user()
+        logger.info(f"[SpotifyAPI] - Successfully authenticated user: {user_info['display_name']} ({user_info['id']})")
+        return sp
+    except spotipy.SpotifyException as e:
+        message = str(e)
+        logger.error(f"[SpotifyAPI] - Token validation failed: {message}")
+
+        if e.http_status == 403 and "premium" in message.lower():
+            raise SpotifyAuthError(
+                403,
+                "Spotify blocked this app: Spotify now requires the account that OWNS the app "
+                "(in the Spotify Developer Dashboard) to have an active Spotify Premium subscription. "
+                "Upgrade that account to Premium, then wait a few hours and try again.",
+            )
+        if e.http_status == 403:
+            raise SpotifyAuthError(
+                403,
+                "Spotify denied access for this account. If the app is in Development Mode, "
+                "this user's email must be added under 'User Management' in the Spotify Developer Dashboard.",
+            )
+        raise SpotifyAuthError(
+            401,
+            "Invalid or expired Spotify token. Please reconnect your Spotify account.",
+        )
     except Exception as e:
-        logger.info(f"[SpotifyAPI] - Failed to create Spotify client: {str(e)}")
+        logger.error(f"[SpotifyAPI] - Token validation failed: {str(e)}")
+        raise SpotifyAuthError(
+            401,
+            "Could not validate your Spotify session. Please reconnect your Spotify account.",
+        )
 
 
 def get_spotify_client(scope: str = None) -> spotipy.Spotify:

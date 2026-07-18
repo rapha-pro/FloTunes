@@ -18,12 +18,15 @@ class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Only enforce HTTPS in production
         if os.getenv("ENVIRONMENT") == "production":
-            # Check if request is HTTP (not HTTPS)
-            if request.url.scheme == "http":
-                # Redirect to HTTPS
+            # Behind a reverse proxy (e.g. Render), TLS is terminated at the proxy and
+            # request.url.scheme is always "http" — trust X-Forwarded-Proto instead.
+            forwarded_proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+            # Only redirect safe methods; a 301 on POST would be converted to GET by
+            # browsers and silently break API calls.
+            if forwarded_proto == "http" and request.method in ("GET", "HEAD"):
                 url = request.url.replace(scheme="https")
                 return RedirectResponse(url, status_code=301)
-        
+
         response = await call_next(request)
         return response
 

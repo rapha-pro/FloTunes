@@ -7,8 +7,8 @@ const nextConfig = {
                 headers: [
                     {
                         key: 'Access-Control-Allow-Origin',
-                        value: process.env.NODE_ENV === 'development' 
-                            ? '127.0.0.1:3000' 
+                        value: process.env.NODE_ENV === 'development'
+                            ? 'http://127.0.0.1:3000'
                             : 'https://flotunes.com',
                     },
                     {

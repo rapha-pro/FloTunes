@@ -180,6 +180,53 @@ def get_authenticated_service(scopes: list[str] = None) -> Resource:
     return build("youtube", "v3", credentials=creds)
 
 
+def get_user_playlists(youtube: Resource) -> List[dict]:
+    """
+    Fetches all playlists owned by the authenticated user.
+
+    Args:
+        youtube (Resource): Authenticated YouTube API service
+
+    Returns:
+        List[dict]: Playlists with id, title, description, thumbnail, item count and URL
+    """
+    playlists = []
+    next_page_token = None
+
+    while True:
+        response = youtube.playlists().list(
+            part="snippet,contentDetails",
+            mine=True,
+            maxResults=50,
+            pageToken=next_page_token,
+        ).execute()
+
+        for item in response.get("items", []):
+            snippet = item.get("snippet", {})
+            thumbnails = snippet.get("thumbnails") or {}
+
+            thumbnail_url = None
+            for quality in ["medium", "high", "standard", "maxres", "default"]:
+                if quality in thumbnails:
+                    thumbnail_url = thumbnails[quality]["url"]
+                    break
+
+            playlists.append({
+                "id": item["id"],
+                "title": snippet.get("title", "Untitled playlist"),
+                "description": snippet.get("description", ""),
+                "thumbnail_url": thumbnail_url,
+                "item_count": item.get("contentDetails", {}).get("itemCount", 0),
+                "url": f"https://www.youtube.com/playlist?list={item['id']}",
+            })
+
+        next_page_token = response.get("nextPageToken")
+        if not next_page_token:
+            break
+
+    return playlists
+
+
 def get_video_details_from_playlist(
     youtube: Resource,
     playlist_id: str

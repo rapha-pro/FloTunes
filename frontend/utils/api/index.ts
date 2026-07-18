@@ -7,6 +7,8 @@ export { authAPI } from "./auth";
 export { tokenManager } from "./token-manager";
 export { oauthFlow, callbackHandlers } from "./oauth-flow";
 export { transferAPI } from "./transfer";
+export { youtubeAPI } from "./youtube";
+export type { YouTubePlaylist } from "./youtube";
 
 const API_BASE_URL = config.apiBaseUrl;
 
